@@ -23,8 +23,8 @@ description: |
 
 ## Always-On Rules
 
-- **MCP connection:** Before an Analytics request, confirm that the tools are available. Missing tools or an expired
-  sign-in session requires user sign-in; an access denial does not.
+- **MCP connection:** Before an Analytics request, confirm that the tools are available. Missing tools, or a sign-in that
+  MCP_CONNECTION_GATE confirms has ended, requires the user to reconnect; an access denial does not.
 - **Access is additive:** MCP access is required in addition to company, organization, and workspace permissions.
   Analytics administrator status never bypasses MCP access or organization-to-project scope.
 - **Verified context only:** Never guess or reuse stale company, project, organization, workspace, event, metric,

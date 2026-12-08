@@ -29,6 +29,12 @@ Returns the registration name, the project list, the identifier type and value, 
 from the user (for example, QA test accounts); confirm each one. Only when excluding an ETL sample, use the test identifier
 returned by `run_etl_simulation(org_idx, dry_run=true)`, called with a confirmed project and a verified `org_idx`.
 
+Optionally, after an approved actual game SDK test run on a QA-dedicated device or profile, register the test device's
+`deviceId` with `user_type="deviceId"`. Use the top-level deviceId of the ingested rows matched by the run's diagnostic guid,
+or, when there is no guid or guid matching cannot reach the rows, of the rows a `filters.deviceId` lookup returns over the
+run's KST date range, both dates if the run crosses midnight KST (see section 5 of the integration skill's sample_validation.md); a pre-login userId cannot isolate the test.
+Show those actual values before WRITE_APPROVAL. Never register a shared fallback deviceId such as `"0"` or `"unknown"`, or the pre-login userId `"0"`.
+
 ## Decision Rules
 
 - This tool does not itself prevent duplicate registrations. Use `list_except_users` before and after the call.

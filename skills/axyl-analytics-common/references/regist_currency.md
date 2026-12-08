@@ -46,8 +46,8 @@ call was made).
 - Re-registration failed during a change: the tool restores the original code under a new `idx`. Recheck it with
   `list_currencies` before any further call.
 - Recovery also failed: that currency is left deleted. Follow the guidance in the error message and register it again in the console.
-- Session expired during a change: after sign-in, recheck with `list_currencies` before any further call — the original
-  code may have been deleted.
+- Sign-in may have ended during a change: follow MCP_CONNECTION_GATE, then (after the user reconnects, if it requires
+  that) recheck with `list_currencies` before any further call — the original code may have been deleted.
 - Administrator privilege error: do not register. Prepare the request details to send to an Analytics administrator.
 
 ## Recommended Chain

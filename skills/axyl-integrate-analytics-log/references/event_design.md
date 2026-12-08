@@ -43,6 +43,8 @@ Do not supplement event names, property names, or collection ownership from memo
 Call rules:
 
 - Use the sdk_type confirmed in Phase 1.
+- Axyl Unity and browser JavaScript/TypeScript share `sdk_type=axyl` and the same event definitions. Select implementation
+  platform separately; do not invent a JavaScript-specific SDK type or copy definitions into a static web list.
 - Always pass the company_cd confirmed in Phase 3.
 - list_recommended_events always returns the target SDK's GAME and AUTO event templates together.
 - Do not use is_baseline for filtering; use it only for sorting and prioritizing the recommendation results.
@@ -99,6 +101,10 @@ Key response fields:
 Include AUTO in the overall recommendation results too, but classify it as `SDK automatic collection`. The same event can have a
 different target_collect per SDK, so do not judge creatability from the event name alone. Do not add event templates from a separate
 list when they were not returned for the target SDK.
+
+AUTO ownership is not evidence of runtime collection. Preserve its definition status and count, but separately record
+applicability and ingestion status if a web feature is unsupported or its module is not configured. Do not turn AUTO into GAME,
+add a replacement send, or claim an unavailable feature is collecting. Apply the enrichment exception only when requested.
 
 ### AUTO event enrichment exception
 
@@ -164,8 +170,12 @@ Cautions:
 - Distinguish product_purchase (IAP) from store_product_purchase (an in-game currency purchase).
 - Find serverId in the server selection result, the login response, or the session object.
 - For a periodically sent event, you must also find the login start, the logout or expiry, and any existing heartbeat/keep-alive logic.
+- In browser projects, inspect JS/TS/JSX/TSX and relevant Vue/HTML files, the actual state/scene transition or confirmed backend
+  result, and existing app adapters. A React render/effect rerun is not by itself a new game event. Distinguish an optimistic UI
+  action from the event's defined successful outcome. Check SSR/HMR and scene listeners for repeated sends.
 - If is_baseline=Y but you cannot find an insertion point, do not hide it — mark it `needs further review: insertion point to be confirmed`.
-- If is_baseline=N and there is no system evidence, exclude it from the specific recommendations.
+- If is_baseline=N and there is no system evidence, exclude it from the specific recommendations, but keep it in the GAME status
+  list as `needs further review: system existence to be confirmed` so the status counts still add up.
 
 ## 5. Rule out duplicates
 
@@ -173,9 +183,13 @@ Registration in list_events is not evidence that collection is happening. After 
 through repository mapping, judge in this order.
 
 1. Confirm actual ingestion over the last 7–14 days with query_adhoc. Always include the `org_idx`, `appid_groups`, and AppID
-   confirmed in Phase 3 in the query conditions. For an AppID not yet registered in the Hive console, rule out duplicates
-   from the repository code only and record the ingestion check as `not performed`.
-2. Search the repository for Analytics.sendAnalyticsLog, sendEvent, existing wrappers, and the eventName.
+   confirmed in Phase 3 in the query conditions. Only for an AppID the user confirmed is not yet registered in the Hive
+   console, rule out duplicates from the repository code alone and record the ingestion check as `not performed`.
+   A failed lookup or missing organization does not establish non-registration: for any AppID the user has not
+   confirmed as unregistered (registered or unknown), record
+   `unconfirmed (lookup failed)` and apply the Own test sends hold below.
+2. Search the repository for Analytics.sendAnalyticsLog, CollectClientLogAsync, collectClientLog, sendEvent, existing wrappers,
+   and the eventName. For Unity WebGL pages with JavaScript integration, trace both send paths before adding another sender.
 
 Run query_adhoc in the confirmed company_cd, org_idx, and appid_groups context. For a single AppID use a `filters.appId` equality
 condition; for several, use the `app_ids` array and query once per event. An `app_ids` result is one latest row per AppID, so compare
@@ -191,9 +205,11 @@ Query basis per candidate:
   auto-collected row. Query the value distribution instead: `event_name=<existing eventName>`, `filters.appId` (one
   AppID) or `app_ids` (several — combined with `dimension_names` it only filters), and
   `dimension_names=["_dataSource"]`. The direct send exists only if the SDK's exact direct-send value
-  (`custom_sdk` / `axyl_custom_sdk`) appears in the distribution; its absence counts only when `values_truncated=false`
-  (otherwise raise `value_limit`, up to 100, and query again). Judge per AppID by querying one AppID at a time
-  when the distribution must be split by AppID.
+  (`custom_sdk` / `axyl_custom_sdk`) appears in the distribution. Its absence counts only for the covered period when
+  `values_truncated=false` (otherwise raise `value_limit`, up to 100, and query again); it says nothing about excluded dates.
+  Judge per AppID by querying one AppID at a time
+  when the distribution must be split by AppID. Apply the Own test sends rule below. HTTP sample rows do not affect this distribution
+  because they carry the HTTP path `dataSource`, not a direct-send value.
 - Unique custom event: by appId + the proposed new eventName
 
 The unit of judgment is appId × eventName, and option B additionally includes dataSource.
@@ -201,12 +217,25 @@ The unit of judgment is appId × eventName, and option B additionally includes d
 | Result per AppID | Judgment | Handling |
 |--------------|------|------|
 | Collection confirmed on every appId | Being collected | Do not implement it again by default |
-| Collection unconfirmed on every appId | Recent collection unconfirmed | Keep it as an implementation candidate |
+| No collection on any appId | Not collected in the period | Implementation candidate, per AppID as below |
 | Collection confirmed on only some appIds | Partially collected | Check the game engine's shared code, the per-OS and per-market build settings, and deployed version differences |
+
+Judge candidates per AppID. An AppID is a candidate when no active send code covers it and its result in the Own test sends outcome table below is
+`absent`, or `not performed` because the user confirmed it is unregistered. An AppID also becomes a candidate when the user
+confirms that a held AppID has no existing send, or explicitly chooses an additional send for an AppID (held or already
+collecting) under User-specified duplicate sending; any other `unconfirmed (...)` result follows that table's hold. The event status follows the first matching case:
+
+1. At least one AppID is a candidate and the new code can be limited to the candidate AppIDs (or every target AppID is a
+   candidate): `implementable` for the candidate AppIDs only. AppIDs on hold are excluded from that code and stay held.
+2. A candidate AppID exists but the code cannot be limited to it, or no AppID is a candidate and at least one is on hold:
+   `needs further review` (duplication risk on some AppIDs or with ingestion unconfirmed).
+3. No AppID is a candidate or on hold: `existing send confirmed`.
+
+Record every AppID's result in the per-AppID table.
 
 Adding shared send code straight away in a partially collected state can cause duplicate sends on the appIds already collecting it.
 By default, do not proceed with code generation before identifying the cause and securing an insertion point or condition that
-applies only to the appIds where recent collection was not confirmed. When the user explicitly chooses an additional send under the
+applies only to the candidate AppIDs above; an AppID on hold under Own test sends stays held. When the user explicitly chooses an additional send under the
 same eventName, follow the exception procedure below.
 
 ### User-specified duplicate sending
@@ -219,12 +248,9 @@ When the user explicitly asks to additionally send the same eventName as an exis
 4. If the purpose is analyzing a distinct behavior, first propose a different eventName.
 5. If the user understands the impact and chooses the additional send under the same eventName, implement it within that scope.
 
-This exception is not a rule for putting the same name back into `company_custom_events`. Record it as a user-specified additional
-send while keeping the event template definition, and state the target AppIDs, the existing and additional triggers, and the
+This exception is not a rule for putting the same name back into `company_custom_events`. Classify it `implementable` with the reason "user-specified additional send (duplication disclosed)", and record it as a
+user-specified additional send while keeping the event template definition, and state the target AppIDs, the existing and additional triggers, and the
 double-counting possibility in the report.
-
-If actual data or active send code is confirmed, mark that appId as collecting. If there is no row, report "recent collection over
-the last 7–14 days not confirmed on that appId". Report a query error as "ingestion unconfirmed" and do not treat it as uncollected.
 
 | SDK | Direct-send dataSource |
 |-----|-----------------------|
@@ -233,6 +259,63 @@ the last 7–14 days not confirmed on that appId". Report a query error as "inge
 
 The pipeline generates dataSource. Do not create a substitute field such as log_source in the game properties.
 
+### Own test sends
+
+Rows this skill sent for testing (HTTP samples and actual SDK QA runs) are not collection evidence. HTTP sample rows can be
+recognized by their identifiers; SDK test rows only by a recorded test guid. Judge each appId × eventName with the steps below. Each case has exactly
+one outcome, and active send code found in the repository always means `existing send confirmed`.
+
+1. **Test history.** Before querying, collect the test sends recorded in this session and in earlier reports' Test send
+   history (kind, AppIDs, eventNames, KST event-time dates; SDK run dates only when they bound the event times). Then ask
+   the user once whether any other SDK QA run reached the target AppIDs within the period (HTTP sample rows are detected in
+   step 3); if the user
+   cannot say, continue with the recorded history and state that limit in the report. A record without AppIDs covers every
+   target AppID. An SDK run record without eventNames, or marked partial, covers the events whose send code was in the
+   tested build: the events with send code in the repository plus any the user names. If the tested build cannot be
+   matched to the current repository (the user cannot say), keep the full-period query for the other pairs, but when such
+   a pair's `present` result rests on a row dated on or after the record's first test date, treat it as a possible test
+   row: query that pair again ending on the KST day before that date and judge from that result (no range left, or an
+   unknown test date → `unconfirmed (own test sends excluded)`). An option B distribution has no row dates, so when such a
+   pair shows the direct-send value, always query its distribution again ending on the KST day before the record's first
+   test date and judge from that. An As-of date is not a test date.
+   Do not infer identifiers from aliases or persist raw identifiers.
+2. **Query range.** HTTP samples never shorten a range; their rows are handled in step 3.
+
+   | The pair's SDK test history within the period | Query |
+   |------|------|
+   | None | The full period, in the usual batch |
+   | SDK test with a known first event-time date | That pair alone with `filters.appId` (raw rows: `event_name` and `limit=100`; option B: the `_dataSource` distribution), ending on the KST day before the first SDK test date within the period; if that day is before the period start, no range is left |
+   | SDK test with unknown dates | No clean range; do not query that pair |
+
+3. **Returned rows** (raw-row queries: ordinary GAME, unique custom, option A). A row whose userId matches
+   `user_[0-9a-f]{32}` and deviceId matches `device_[0-9a-f]{32}` with the same suffix is an HTTP test row (the `run_etl_simulation`
+   test identifier format), as is a row whose
+   `eventAttributes.guid` matches a recorded test guid. An arbitrary guid is not test evidence. Every per-AppID raw-row query (a single-AppID project, a
+   shortened pair, or the refinement below) uses `filters.appId`, `event_name`, and `limit=100`. If an AppID's `app_ids` batch
+   row is a test row, query that pair once more this way over the same dates, `app_ids` omitted. query_adhoc returns the
+   newest rows first up to `limit`, so a per-AppID result with fewer than 100 rows holds every row in those dates. This
+   refinement is the only extra per-AppID call; do not repeat the batch for every AppID.
+4. **Outcome.**
+
+   | Case | Recent ingestion | Judgment |
+   |------|------|------|
+   | A non-test row (raw-row queries), or the option B direct-send value, in the queried range | `present` (state covered and excluded dates if the range was shortened) | Collecting on that AppID; combine AppIDs with the result table above |
+   | A complete successful result with no non-test row: no row, a per-AppID result under 100 rows that are all test rows, or an option B distribution without the direct-send value (`values_truncated=false`, or no `_dataSource` value at all) — over the full period | `absent` | Not collected in the period: implementation candidate unless send code is found |
+   | The same over a shortened range, no range left, no clean range, or a 100-row per-AppID result that is all test rows | `unconfirmed (own test sends excluded)` with the excluded or uncertain dates | Unconfirmed: hold (below) |
+   | The lookup failed or could not be made for an AppID the user has not confirmed as unregistered: a query error (after MCP_ACCESS_GATE / MCP_CONNECTION_GATE when applicable), no MCP-enabled organization linked to the project, or the AppID outside the organization's projects | `unconfirmed (lookup failed)` | Unconfirmed: hold (below) |
+   | The user confirmed the AppID is not yet registered in the Hive console (project_context.md section 1) | `not performed` | Code-only check (section 5 step 1) |
+
+**Unconfirmed: hold.** Check the repository. Active send code found → `existing send confirmed`. Otherwise mark the pair
+`needs further review` (duplication risk with ingestion unconfirmed), not `implementable`: missing code in the client
+repository does not rule out deployed or server-side sends. Hold new send code for that pair, including shared code that
+would send to it; other pairs continue through their normal checks. Ask the user to confirm the existing deployed/server
+send path or to provide non-test ingestion evidence for the unconfirmed dates, without requesting raw logs, tokens, or
+personal identifiers. If an existing send is confirmed, mark it `existing send confirmed`. Resume the normal implementation
+checks only when the user confirms there is no existing send, or follow the user-specified duplicate-sending procedure
+above if the user explicitly chooses an additional send despite the disclosed risk. A broad request to implement everything
+does not resolve this hold. For AUTO enrichment, keep the original AUTO classification and mark only its enrichment
+exception pending. Do not report excluded or unchecked dates as absence of collection.
+
 ## 6. Recommendation output
 
 Among all event templates, classify AUTO as `SDK automatic collection`. Classify GAME events into one of the four statuses below,
@@ -240,7 +323,7 @@ and do not conclude `not currently implementable` merely because you failed to f
 
 | Status | Judgment criterion |
 |------|-----------|
-| Implementable | The game system, execution flow, insertion point, and the value sources of the required GAME properties are all confirmed, and it passed the duplicate check |
+| Implementable | The game system, execution flow, insertion point, and the value sources of the required GAME properties are all confirmed, and it passed the duplicate check (including a hold the user resolved by confirming no existing send) or the user explicitly chose an additional send under User-specified duplicate sending |
 | Existing send confirmed | Existing send code or actual ingestion is confirmed, so no additional implementation |
 | Not currently implementable | It is confirmed that the system, flow, send point, required value, or SDK contract needed for implementation does not exist |
 | Needs further review | There is not enough information to judge implementability, or a scope, duplication, or policy decision is deferred |
@@ -249,9 +332,9 @@ Break each status into these reason categories.
 
 | Status | Reason categories |
 |------|---------------|
-| Existing send confirmed | Existing send code confirmed, recent actual ingestion confirmed |
+| Existing send confirmed | Existing send code confirmed, recent actual ingestion confirmed, existing send confirmed by the user (deployed or server path) |
 | Not currently implementable | No target system, no event occurrence flow, no available send point, no way to obtain a required value, SDK constraint |
-| Needs further review | A policy or scope decision is needed, duplication risk on some AppIDs, system existence to be confirmed, event occurrence flow to be confirmed, insertion point to be confirmed, required value source to be confirmed, SDK API to be confirmed, deferred out of this scope at the user's request |
+| Needs further review | A policy or scope decision is needed, duplication risk on some AppIDs or with ingestion unconfirmed, system existence to be confirmed, event occurrence flow to be confirmed, insertion point to be confirmed, required value source to be confirmed, SDK API to be confirmed, deferred out of this scope at the user's request |
 
 Present `existing send confirmed`, `not currently implementable`, and `needs further review` **grouped by reason**, as follows.
 
@@ -260,17 +343,17 @@ Present `existing send confirmed`, `not currently implementable`, and `needs fur
 - guild_create, guild_join: no guild system
 - pvp_match_start: no PvP system
 
-[No execution flow — 2]
+[No event occurrence flow — 1]
 - contents_fail: no flow that finalizes a failure result
 
-[Cannot obtain a required property value — 1]
+[No way to obtain a required value — 1]
 - asset_use: cannot obtain the before and after currency values together
 
-[Already being collected — 2]
+[Existing send code confirmed — 1]
 - account_level_change: existing send code and recent ingestion confirmed
 
-[Needs further review: duplication risk on some AppIDs — 2]
-- asset_get, asset_use: existing send confirmed on only some AppIDs
+[Needs further review: duplication risk on some AppIDs or with ingestion unconfirmed — 1]
+- asset_get: existing send confirmed on only some AppIDs
 ```
 
 - Record both the count and every eventName in a reason group. Even with many events, do not omit the eventNames and show only the count.
@@ -288,7 +371,7 @@ Present implementable events in this format.
     - Trigger: completion of acquiring in-game currency
     - Insertion evidence: Assets/Scripts/Inventory.cs:212 - AddGold(int amount)
     - Value sources confirmed: assetName, amountPrev, amountCurr, actionName, isPaid
-    - Duplicate check per AppID: com.example.android recent collection unconfirmed / com.example.ios recent collection unconfirmed
+    - Duplicate check per AppID: com.example.android absent (not collected in the period) / com.example.ios absent (not collected in the period)
     - Judgment: implementable
 
 Keep AUTO enrichment separate from the ordinary recommendations and mark it as needing an A/B decision. Mark unique custom events as

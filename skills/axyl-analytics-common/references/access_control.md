@@ -4,7 +4,11 @@
 
 ### MCP_CONNECTION_GATE
 
-Before any Analytics request, confirm that the Analytics tools are available. If they are missing or a call fails because the sign-in session expired, do not query, guess a project, or plan the analysis. Tell the user to sign in to the Hive Axyl MCP server from the host's MCP server list, naming the server as the host shows it, then stop and ask them to repeat the request after signing in. If a write was in progress, run its duplicate check again after sign-in and obtain WRITE_APPROVAL again before writing. An MCP access denial is not a sign-in problem; follow MCP_ACCESS_GATE.
+Before any Analytics request, confirm that the Analytics tools are available. If they are missing, or a call shows that the connection's sign-in may have ended, do not query, guess a project, or plan the analysis. An MCP access denial is not a sign-in problem; follow MCP_ACCESS_GATE.
+
+A call shows this when the host reports that the server needs authentication (401), a Hive Axyl tool returns a result saying the console session has ended, or a Hive Axyl tool fails with `-32603 Internal error` and no `guidance`. Then follow **Connection Recovery** in `axyl-console-access`: it decides whether the connection has ended and gives the reconnect steps for each way of connecting. If it finds the connection still works, handle the failure as a failed call and continue; do not ask the user to reconnect. Do not point a user of the OpenAI plugin directory connection (ChatGPT or Codex) to an MCP server list. For a host whose MCP server list that section does not cover, tell the user to sign in to the Hive Axyl MCP server from that list, naming the server as the host shows it.
+
+After the user reconnects, ask them to repeat the request. If a write was in progress, run its duplicate check again and obtain WRITE_APPROVAL again before writing.
 
 ### MCP_ACCESS_GATE
 
@@ -24,8 +28,8 @@ company, organization, and workspace permissions; it does not replace them.
 - Use only organizations returned by `list_organizations`. Do not guess a missing `org_idx` or reuse an old value to bypass the filter.
 - A permission denial means the user lacks that permission, not that a call failed or the session expired. A permission
   denial comes back as the tool's error result. An expired session instead fails as an authentication error (401; for
-  example, the host reports that the server needs authentication), or the Analytics tools disappear. Recommend signing in again only in that case or when the MCP server is not connected (MCP_CONNECTION_GATE).
-- Do not branch on the exact wording of the server's message; it can change. Decide from **which call was denied**, and
+  example, the host reports that the server needs authentication), the Analytics tools disappear, or a call shows the other signs listed in MCP_CONNECTION_GATE. Recommend reconnecting only in those cases or when the MCP server is not connected (MCP_CONNECTION_GATE).
+- Do not branch on the exact wording of a denial message; it can change. Decide from **which call was denied**, and
   relay the server's guidance (whom to ask, what to obtain first) as it is.
 - **Denied call without `org_idx`** (`list_projects` without `org_idx`, `list_organizations`, company-level tools): the user lacks company
   permission or has MCP access in no organization of that company. Do not retry; relay the server's guidance and ask the

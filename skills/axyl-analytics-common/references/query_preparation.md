@@ -44,7 +44,7 @@ on the same dimension, only the values in both lists remain (member `country` in
 the lists share no value (member {KR}, global {US}), both this query and the console return no data; when only some values
 remain, say which. Other pairings (for example a `not_null` or exclusion filter) are applied as they are, and can also leave
 nothing (member include {KR}, global exclude {KR}). Whatever the operators, when the result with both applied is empty, do
-not report it as the metric's value (such as 0); tell the user the filters may conflict and show both. The calling skill decides the period. (This differs from
+not report it as the metric's value (such as 0); when both are inclusion filters on the same dimension and their lists share no value, say the filters exclude each other; otherwise say they may conflict or the period may have no data matching them; show both. The calling skill decides the period. (This differs from
 the lookup path in step 2, which states a dashboard's global settings instead of applying them.)
 
 1. Search existing assets (charts and dashboards) first — `list_contents(company_cd, org_idx, name=keyword)`.
@@ -62,7 +62,9 @@ the lookup path in step 2, which states a dashboard's global settings instead of
    or with other criteria. Re-query only with conditions the user chooses; if the matching preview tool cannot take them
    (for example, `preview_funnel` has no `adhoc_filters`), say so. Convert a fixed global date to the member's preview format (`YYYY-MM-DD 00:00:00` with `F`; for a funnel member,
    `YYYY-MM-DD` with `ep`),
-   and confirm each global filter's dimension exists on the member's event (`list_dimensions`) before re-querying. Give the saved asset's console link with the answer.
+   and confirm each global filter's dimension exists on the member's event (`list_dimensions`) before re-querying. If the
+   re-query with the member's own and the global filters is empty, apply the empty-result rule of the named-asset path
+   above instead of reporting 0. Give the saved asset's console link with the answer.
 3. Only when none exists, run an ad hoc query with `preview_chart`.
 
 This is the **read path**, where a roughly matching name is good enough to find a candidate (its filters and breakdowns are

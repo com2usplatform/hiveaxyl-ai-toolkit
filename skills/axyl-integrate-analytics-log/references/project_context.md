@@ -30,8 +30,10 @@ Registering or changing configuration additionally requires `SETTING_ADMIN_GATE`
 1. Call `list_organizations(company_cd, appid_group)` using the candidate `appid_group` from the
    company-identification query. **Pass the filter for administrators too** — an organization that is not linked
    to the project is rejected regardless of administrator status.
-2. If there is no organization, do not guess `org_idx`. Stop the organization-scoped steps (ingestion checks, sample send,
-   configuration) and continue the steps that need only `company_cd`, recording the others as `not performed`. No organization the user can use through MCP is linked to
+2. If there is no organization, do not guess `org_idx`. Stop the organization-scoped steps (ingestion lookups, sample send,
+   configuration) and continue the steps that need only `company_cd`, recording the sample send and configuration as `not performed`. The AppID is still registered, so
+   in the duplicate check record its recent ingestion as `unconfirmed (lookup failed)` and apply the hold in
+   `event_design.md` section 5 (Own test sends); only an AppID the user confirmed is unregistered uses the code-only check. No organization the user can use through MCP is linked to
    this project. Ask the user to request from an Analytics administrator either a link from the project to one of their
    MCP-enabled organizations or MCP access in an organization already linked to it; a query without `appid_group` cannot
    tell which applies.
@@ -50,9 +52,12 @@ the target does not change.
 - Always pass the confirmed `org_idx` and `appid_groups`, and for a single AppID use `query_adhoc`'s
   `filters={"appId":"<app-id>"}`.
 - For several AppIDs, pass the confirmed list as `app_ids=["<app-id-1>", "<app-id-2>"]` and query them in one call.
-  That mode returns one latest row per AppID, so do not repeat individual calls per AppID.
+  That mode returns one latest row per AppID. Apply the test-history, returned-row, and limited per-pair query exceptions
+  in `event_design.md` section 5 (Own test sends) before classifying it; do not routinely repeat all AppIDs individually.
 - Group the results by AppID. If it is collected on only some AppIDs, mark it as partially collected.
-- If an AppID is not in the org-scoped projects, or the query fails, do not estimate the value — report the status as `unconfirmed`.
+- If an AppID is not in the org-scoped projects, or the query fails, do not estimate the value — record recent ingestion as
+  `unconfirmed (lookup failed)` and apply the hold in `event_design.md` section 5 (Own test sends). An AppID the user
+  confirmed is not yet registered in the Hive console is recorded as `not performed` with the code-only check instead.
 
 ## 4. Configuration access
 

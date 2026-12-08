@@ -39,6 +39,8 @@ count for each list. Standard events include the SDK type, collection ownership,
 
 ## Decision Rules
 
+- Axyl Unity and browser JavaScript/TypeScript share `sdk_type=axyl` and event definitions. Implementation platform is selected
+  in the client integration skill, not by inventing an additional sdk_type. AUTO describes ownership, not observed collection.
 - Do not guess the SDK type. Confirm `sdk_v4` or `axyl` in the repository before calling.
 - Use the `company_cd` confirmed through PROJECT_ID_GATE, and do not guess it.
 - The tool always returns both the GAME and AUTO standard events for the target SDK.

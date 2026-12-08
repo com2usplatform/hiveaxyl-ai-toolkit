@@ -140,7 +140,9 @@ Representative properties the SDK collects when sending a client log (ingested i
     age_gate_u13, is_url_encode, timezone
 
 If the game puts in the same name, the game's value can overwrite the SDK's.
-Do not send it unless the event definition requires it and there is evidence that the game's value is more accurate.
+By default, do not send it unless the event definition requires it and there is evidence that the game's value is more accurate.
+For an AUTO property the user explicitly chooses to send, apply the exception and value rules in
+`send_event_rule.md` section 5.
 `guid` is the exception: the game generates and sends it per event for runtime diagnostics, and overwriting the SDK's value is allowed.
 
 ## 3. Event recommendation differences
@@ -265,5 +267,12 @@ SDK's auto-collected userId, deviceId, identifierProvider, appId, appIdGroup, or
 - Perform compilation or static checks in the supported development environments.
 - Confirm that each event call site runs exactly once per trigger.
 - Confirm that guid is generated per event and that the same value is recorded in the central send log.
-- Confirm that no Axyl required properties or common device and app properties ended up in the v4 payload.
+- Confirm that no Axyl-only required-property sending was copied into the v4 payload. For common device/app properties,
+  verify the default omission rule or the user's explicit AUTO-property choice under send_event_rule.md section 5;
+  do not reject an approved direct send merely because the SDK also collects that property. The required-property
+  handling in [section 2 of this v4 flow](#2-sdk-v4-auto-collected-properties) and
+  `send_event_rule.md` section 2 still applies; the AUTO-property exception
+  does not authorize duplicating required identifiers.
 - Confirm that the download section uses the dedicated API rather than the ordinary send wrapper.
+- Running the actual game client to check ingestion is a real send: apply sample_validation.md section 5 (exclusion plan
+  and separate approval) first.

@@ -1,8 +1,5 @@
 interface:
   display_name: Axyl Developer Guide
-  short_description: Implement Axyl features from official Axyl developer guides when no feature-specific skill applies.
+  short_description: Use official guides to implement Axyl behavior not covered by this plugin’s skills.
 policy:
-  products:
-    - CHAT
-    - CODEX
   allow_implicit_invocation: true

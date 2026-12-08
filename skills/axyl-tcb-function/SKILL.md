@@ -12,7 +12,7 @@ description: |
     (with the axyl-console-access gates).
 
   DO NOT TRIGGER when:
-  - Calling TCB from the game client through the Hive Axyl SDK (see the axyl-developer-guide skill).
+  - Calling an already deployed TCB function from a game project through the Hive Axyl SDK (JS: see the axyl-js-api-calls skill; Unity: see the axyl-developer-guide skill).
   - Tencent CloudBase work unrelated to Hive Axyl TCB Connector.
   - Other Console menus (see the axyl-console-access skill) or Analytics work (see the analytics skills).
 ---
@@ -36,6 +36,8 @@ Details (incl. no credential yet): [references/tools.md](references/tools.md).
 
 ## Workflow — Functions
 
+> **Calling an already deployed function from a game project is not this workflow.** If the working directory is a game project, not a TCB project, and the request is to call a deployed function or show its result, stop here: JS uses tcb.processGatewayRequest (axyl-js-api-calls skill), Unity uses the axyl-developer-guide skill.
+
 1. Call `start_tcb_workflow(goal)` first, even in an empty directory or an existing project.
 2. Per stage, call it with `stage` (`bootstrap`, `develop`, `deploy`, `test`), follow that guide, and advance only when its gate passes. An existing project skips `bootstrap` but still checks `.env` and the CLI login.
 3. Also read the documents a stage names: stack guides in develop, `tcb-setup-deploy-invoke` in test, WebSocket guides for real-time work.
@@ -44,7 +46,7 @@ Details (incl. no credential yet): [references/tools.md](references/tools.md).
 
 ## Workflow — Console TCB Settings
 
-Console gates (Edit for reveal/update) → `projectIndex` from `list_axyl_projects(menu='tcb-settings')` → read tools; update: read → WRITE_CONFIRM → `update_axyl_tcb_secret_id` → re-read with `get_axyl_tcb_credential`. Guide: `tcb-resource-tcb-settings` (`get_console_doc`).
+Console gates (Edit for `get_axyl_tcb_secret_key_suffix` and `update_axyl_tcb_secret_id`) → `projectIndex` from `list_axyl_projects(menu='tcb-settings')` → read tools; update: read → WRITE_CONFIRM → `update_axyl_tcb_secret_id` → re-read with `get_axyl_tcb_credential`. Guide: `tcb-resource-tcb-settings` (`get_console_doc`).
 
 ## TCB Rules
 

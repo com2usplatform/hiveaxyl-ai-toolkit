@@ -11,6 +11,10 @@ from pathlib import Path
 EXPECTED_HEADER = ["title", "appIdGroup", "identifier", "identifierValue"]
 FORMULA_PREFIXES = ("=", "+", "-", "@")
 MAX_CELL_LENGTH = 512
+# Shared fallback deviceIds sent when no real identifier exists; registering one excludes unrelated users.
+SHARED_FALLBACK_DEVICE_IDS = {"0", "unknown"}
+# Every pre-login row carries userId "0"; registering it excludes all pre-login rows.
+PRE_LOGIN_USER_ID = "0"
 
 
 def parse_args() -> argparse.Namespace:
@@ -19,7 +23,12 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--title", required=True)
     parser.add_argument("--appid-group", required=True)
     parser.add_argument("--identifier", required=True, choices=("userId", "deviceId"))
-    parser.add_argument("--identifier-value", required=True)
+    parser.add_argument(
+        "--identifier-value",
+        required=True,
+        action="append",
+        help="Repeat to write one row per identifier value",
+    )
     return parser.parse_args()
 
 
@@ -38,7 +47,9 @@ def validate_csv_cell(label: str, value: str) -> str:
 
 def resolve_output(output: Path) -> Path:
     output_root = Path.cwd().resolve()
-    resolved = (output_root / output).resolve() if not output.is_absolute() else output.resolve()
+    candidate = output_root / output if not output.is_absolute() else output
+    # Keep the final component unresolved so O_EXCL/O_NOFOLLOW rejects even a dangling symlink.
+    resolved = candidate.parent.resolve() / candidate.name
     if resolved.suffix.lower() != ".csv":
         raise ValueError("output must use the .csv extension")
     if resolved == output_root or output_root not in resolved.parents:
@@ -56,21 +67,34 @@ def main() -> None:
     if header != EXPECTED_HEADER:
         raise ValueError(f"unexpected template header: {header}")
 
-    row = [
-        validate_csv_cell("title", args.title),
-        validate_csv_cell("appid-group", args.appid_group),
-        args.identifier,
-        validate_csv_cell("identifier-value", args.identifier_value),
-    ]
+    title = validate_csv_cell("title", args.title)
+    appid_group = validate_csv_cell("appid-group", args.appid_group)
+    values = []
+    for index, value in enumerate(args.identifier_value, start=1):
+        normalized = validate_csv_cell(f"identifier-value #{index}", value)
+        if args.identifier == "deviceId" and normalized.casefold() in SHARED_FALLBACK_DEVICE_IDS:
+            raise ValueError(
+                f"identifier-value #{index}: shared fallback deviceId {normalized!r} must not be registered"
+            )
+        if args.identifier == "userId" and normalized == PRE_LOGIN_USER_ID:
+            raise ValueError(f"identifier-value #{index}: pre-login userId {normalized!r} must not be registered")
+        if normalized not in values:
+            values.append(normalized)
+    rows = [[title, appid_group, args.identifier, value] for value in values]
     output.parent.mkdir(parents=True, exist_ok=True)
     flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
     if hasattr(os, "O_NOFOLLOW"):
         flags |= os.O_NOFOLLOW
     descriptor = os.open(output, flags, 0o600)
-    with os.fdopen(descriptor, "w", encoding="utf-8-sig", newline="") as output_file:
-        writer = csv.writer(output_file, lineterminator="\r\n")
-        writer.writerow(EXPECTED_HEADER)
-        writer.writerow(row)
+    try:
+        with os.fdopen(descriptor, "w", encoding="utf-8-sig", newline="") as output_file:
+            writer = csv.writer(output_file, lineterminator="\r\n")
+            writer.writerow(EXPECTED_HEADER)
+            writer.writerows(rows)
+    except BaseException:
+        # Leave no truncated CSV behind; O_EXCL would block a retry at the same path.
+        output.unlink(missing_ok=True)
+        raise
 
 
 if __name__ == "__main__":

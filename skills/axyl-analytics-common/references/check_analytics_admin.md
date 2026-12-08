@@ -35,7 +35,7 @@ Returns a boolean indicating whether the user is an Analytics administrator for 
 
 ## On Failure
 
-- Sign-in session expired: sign in again. For any other permission denial, do not sign in again; follow MCP_ACCESS_GATE.
+- Sign-in may have ended: follow MCP_CONNECTION_GATE. For any other permission denial, do not sign in again; follow MCP_ACCESS_GATE.
 - If a call is denied, first verify the company code, then relay the server's guidance. Do not treat an error as `false`.
 
 ## Recommended Chain
