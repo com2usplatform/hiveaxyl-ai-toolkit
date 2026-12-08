@@ -39,6 +39,8 @@ because they are stored in `hiveAttributes`.
 
 ## Decision Rules
 
+- Axyl Unity and JavaScript/TypeScript use the same `sdk_type=axyl` definitions. Platform-specific code, supported modules,
+  and observed collection are separate checks; do not change metadata ownership based on platform alone.
 - Use `event_name` and `sdk_type` exactly as produced by `list_recommended_events` and the SDK determination result.
 - If the event's `target_collect=AUTO`, do not generate ordinary send code for it.
 - For a property with `attributes[].target_collect=GAME`, confirm the actual value source and type in the repository before sending it.

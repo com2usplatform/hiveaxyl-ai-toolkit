@@ -1,6 +1,6 @@
 ---
 name: axyl-username-login
-description: "Implements Hive Axyl username/password login and app-requested login-or-signup in Unity, including password transformation, restricted signup fallback, PKCE and session installation."
+description: "Implements Hive Axyl username/password login and app-requested login-or-signup in Unity, including password transformation, restricted signup fallback, PKCE and session installation. Does not link a username to the current player."
 license: Apache-2.0
 metadata:
   author: Com2uS Platform Corporation
@@ -48,8 +48,9 @@ for signup, an optional app-server grant key.
   recommended. The recipe comment says to omit it when hardening is off; follow
   the SDK. `GrantRequiredMissing` or `InvalidGrantKey` needs a fresh key; never
   invent or replay one.
-- Login-or-signup can create an account for a mistyped new username; expose the
-  new-account result so the UI can show it.
+- Expose whether this attempt created a new account in the result passed to
+  the caller. The app decides how to use that information, such as displaying
+  it in the UI or recording it in logs.
 - A failed or cancelled exchange after signup does not undo the account. The
   username and password remain the way back, and a retry starts again with a new
   PKCE pair.

@@ -42,6 +42,9 @@ next section.
 |--------|------|-----------|
 | `<event_name>` | <event description> | SDK automatic collection |
 
+This is collection ownership, not a guarantee of collection on every platform. Note unavailable features, missing setup, and
+unverified collection separately without changing AUTO ownership or claiming those events are usable.
+
 ### GAME and custom events
 
 | Event | User behavior or situation | Purpose | Related metrics and analyses | Collection status |
@@ -56,7 +59,7 @@ code details, but record every eventName.
 
 The reason categories to use are: `existing send confirmed`, `the game has no such system`, `there is no process that produces the
 event`, `the send timing cannot be determined`, `the required information cannot be provided`, `SDK constraint`, `a scope decision is
-needed`, `duplication risk on some AppIDs`, `additional information needs confirming`, and `deferred out of this scope at the user's request`.
+needed`, `duplication risk on some AppIDs or with ingestion unconfirmed`, `additional information needs confirming`, and `deferred out of this scope at the user's request`.
 
 ### <reason category> — <count>
 
@@ -89,6 +92,9 @@ Write these only for GAME and custom events. For an ordinary AUTO event, record 
 #### Cautions when interpreting
 
 - <the possibility of duplicate occurrences, the aggregation unit, conditions under which a value is not provided, or data lag>
+- For web concurrent-user heartbeats, state that browser suspension can delay sends and undercount users. Hidden tabs are not
+  deliberately treated as disconnected, and missed heartbeats are not backfilled. Preserve the existing metric's user/device
+  deduplication definition; do not present client heartbeats as exact server connection counts.
 
 ## Usage Scenarios
 
@@ -99,3 +105,16 @@ Write these only for GAME and custom events. For an ordinary AUTO event, record 
 ## Items for the Owner to Confirm
 
 - <items to decide on metric definitions, operational policy, campaign conditions, or data verification>
+- <HTTP sample and actual SDK test logs, separately: report each key/period's protection verdict, basis, missing evidence,
+  and remaining risk; use mixed for differing verdicts and not performed with the reason for a skipped path>
+- <report ingestion separately, including logs without a guid, lookup recovery, and intentionally skipped sends>
+- <test send history, cumulative (keep earlier entries): kind (HTTP sample / actual SDK run), AppIDs, eventNames sent,
+  KST event-time dates, and whether the eventName list is complete>
+- <record configuration choice and registration/administrator progress separately from the protection verdict;
+  use the same decision table for later updates and disclosure before another run, and use aliases only>
+
+<!-- Authoring instructions only; omit this comment from customer deliverables.
+Use ../references/sample_validation.md sections 1–3 for HTTP samples and section 5 for SDK runs.
+Apply its Metric protection decision to either path. Keep this skill-internal reference out of customer documents;
+write only the resulting verdicts and evidence in the items above.
+-->

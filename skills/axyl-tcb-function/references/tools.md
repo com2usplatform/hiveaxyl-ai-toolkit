@@ -4,10 +4,10 @@
 
 ## Availability
 
-- `start_tcb_workflow` and the document tools need no Console-login (OAuth bridge) session, company selection, or menu permission. The authentication of the MCP connection itself is enough.
-- The four Console TCB settings tools need a Console-login (OAuth bridge) session. In both cases below, function development can still proceed:
+- `start_tcb_workflow` and the document tools need no Console-login (OAuth bridge) session, company selection, or menu permission. The authentication of the MCP connection itself is enough. If these tools fail with `-32603 Internal error` too, follow Connection Recovery in axyl-console-access, which separates an ended MCP connection (every Hive Axyl tool fails this way, these tools included) from a single failed call.
+- The Console tools (the four TCB settings tools and the Console prerequisite tools such as `select_company`) need a Console-login (OAuth bridge) session. In both cases below, function development can still proceed:
   - The tools are missing from the tool list: this server runs without Console control. Tell the user that the Console TCB settings cannot be reached through this server.
-  - A call returns `console control requires a console-login (OAuth) session`: follow its `guidance`. Ask the user to reconnect the MCP server with the browser Console login (LOGIN_GATE in axyl-console-access), then retry.
+  - A call returns `console control requires a console-login (OAuth) session`: follow its `guidance`. Ask the user to reconnect Hive Axyl and finish the Hive Console login that the reconnection opens (LOGIN_GATE and Connection Recovery in axyl-console-access), then retry as Connection Recovery describes.
 - No MCP tool builds, deploys, or invokes a function. Those steps run in the user's local project with the commands from the documents.
 
 ## `start_tcb_workflow`
@@ -29,7 +29,7 @@ Follow the gate order of axyl-console-access: company first, then menu. The menu
 | Step | Tool | Notes |
 |---|---|---|
 | 1. Company | `list_my_companies`, then `select_company(companyName)` | Required when the account belongs to several companies. Ask the user which one. |
-| 2. Menu and action check | `check_console_menu_access(menu='tcb-settings')` | Returns `accessible` and `actionPermission`. `Edit` is needed for reveal and update. An empty list means view-only. |
+| 2. Menu and action check | `check_console_menu_access(menu='tcb-settings')` | Returns `accessible` and `actionPermission`. `Edit` is needed for `get_axyl_tcb_secret_key_suffix` and `update_axyl_tcb_secret_id`. An empty list means view-only. |
 | 3. Project key | `list_axyl_projects(menu='tcb-settings')` | Scopes the list by the TCB settings permission, which can differ from project-settings. Use `projectIndex` only in tool calls; show the user `projectId`. |
 
 ## Console TCB settings tools
@@ -46,8 +46,8 @@ All four require the `tcb-settings` menu. All four take `projectIndex` (a positi
 ### `update_axyl_tcb_secret_id` sequence
 
 1. Read the current value with `get_axyl_tcb_credential`. If `registered=false`, stop: the first registration needs the Secret Key and happens on the Console TCB settings screen. Ask before directing the user there.
-2. WRITE_CONFIRM: show the project (`projectId`) and the API ID change (current → new), then get explicit approval.
-3. Call the tool.
+2. WRITE_CONFIRM (axyl-console-access): show the project (`projectId`) and the API ID change (current → new), ask, end your turn, and wait for the reply. The request itself is not approval.
+3. Call the tool only after a clear yes.
 4. POST_WRITE_VERIFY: read again with `get_axyl_tcb_credential` and report the resulting API ID.
 
 Never place a Secret Key in `secretId`. If the user offers a value that looks like a key, do not send it. Ask whether they meant the API ID, and keep the Secret Key on the Console screen.

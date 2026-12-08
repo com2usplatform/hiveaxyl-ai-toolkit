@@ -18,11 +18,11 @@
 | `company_cd` | Y | The company code confirmed through PROJECT_ID_GATE |
 | `org_idx` | Y | Organization idx. Confirm it from `list_organizations(company_cd, appid_group)`. Verifies access to all of the `appid_groups` below |
 | `appid_groups` | Y | The list of project IDs confirmed with `list_projects(company_cd, org_idx)`; each must be reachable by that `org_idx`. 1–50 entries |
-| `event_name` | Y* | The event name confirmed from `list_events`. *Can be omitted only with `dimension_names` — then every event of the project is aggregated |
+| `event_name` | Y* | The event name confirmed from `list_events`. In axyl-integrate-analytics-log's duplicate check, a new eventName not yet sent (letters, digits, underscores, 1–128 characters) may also be used; no row is then the normal result. *Can be omitted only with `dimension_names` — then every event of the project is aggregated |
 | `start_date` | Y | The KST start date to query, `YYYY-MM-DD` |
 | `end_date` | Y | Same format as `start_date`. Includes that entire KST end date |
 | `filters` | N | Equality filters on the allowed top-level columns. Up to 5 |
-| `limit` | N | Maximum rows returned for an ordinary query. 1–100, default `10` |
+| `limit` | N | Maximum rows returned for an ordinary query, newest first (ordered by `dateTime` descending). 1–100, default `10` |
 | `app_ids` | N | A string array for checking collection across several AppIDs at once. 1–50 entries |
 | `dimension_names` | N | Property names from `list_dimensions` to aggregate. 1–20 entries. Switches the return value to a per-property value distribution |
 | `value_limit` | N | With `dimension_names`, how many values to return per property, most frequent first. 1–100, default `20` |
@@ -73,9 +73,19 @@ With `dimension_names`, it returns `{"event_rows", "dimensions", "missing_dimens
   - A dimension whose `attribute_source` is `"hiveAttributes"` / `"eventAttributes"` → do not put it in `filters`. Read the value from the returned `attributes`.
 - All `filters` values are compared as strings. Pass them as strings even for numeric columns.
 - For a single AppID use `filters={"appId":"..."}`; for several use `app_ids=[...]`. Do not call once per AppID, and do not
-  invent array or IN-operator structures inside `filters`. The one exception: `dimension_names` mode merges the AppIDs in
+  invent array or IN-operator structures inside `filters`. In axyl-integrate-analytics-log only, apply its
+  Own test sends rule (section 5 of that skill's `event_design.md`) for test-history checks,
+  per-pair date ranges, and the limited raw-row refinement when a test candidate is found. This does not authorize
+  routinely repeating the initial batch for every AppID.
+  Another exception: `dimension_names` mode merges the AppIDs in
   `app_ids` into one distribution, so when a per-AppID value distribution is needed, call once per AppID with `filters.appId`.
-- If a requested AppID is absent from the `app_ids` result, judge that AppID as having unconfirmed collection within the query period.
+- The query is limited to the passed `appid_groups`, so an AppID outside them is silently dropped from an `app_ids` result.
+  In a successful raw-row `app_ids` query (`dimension_names` omitted), a requested AppID within the queried `appid_groups`
+  that is missing from the result has no row in those queried dates. In axyl-integrate-analytics-log, classify that as
+  `absent` only when the full requested period was covered and the Own test sends checks permit it. A pair whose range is
+  shortened for SDK tests is not part of the batch; that skill queries it separately with `filters.appId`. An AppID outside
+  the queried groups is `unconfirmed (lookup failed)` in that skill unless the user confirmed it is unregistered (`not performed`). With `dimension_names`, use `event_rows` and the distribution under that skill's outcome table instead;
+  the absence of per-AppID rows from a distribution is not evidence of missing collection.
 - With `dimension_names`, `event_rows > 0` and a name in `missing_dimensions` means the event arrives but that property is empty.
   `event_rows = 0` means the event itself was not found in the period.
 - With `dimension_names`, judge the entry whose `attribute_source` matches `list_dimensions` (`null` there is `"top"` here).
@@ -106,7 +116,8 @@ With `dimension_names`, it returns `{"event_rows", "dimensions", "missing_dimens
 - **Do not conclude from an empty result that the send failed.** Distinguish three cases.
   1. Whether the send response itself was a failure
   2. Quarantine — a format error kept it out of the normal store. The quarantine criteria follow the quarantine items defined in the
-     SDK log send rules of the `axyl-integrate-analytics-log` skill
+     SDK log send rules of the `axyl-integrate-analytics-log` skill. The current tools cannot query quarantined rows, so report
+     quarantine only as suspected or unconfirmed, as that skill specifies
   3. Ingestion lag — it goes through ETL, so it may not be there yet right after sending
 - `filters` accepts only `identifierProvider`, `userId`, `deviceId`, `appId`, and `appIdGroup`; any other key is rejected before
   the query. Filter other properties from the raw result instead.

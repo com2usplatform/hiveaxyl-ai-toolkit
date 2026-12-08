@@ -2,6 +2,16 @@
 
 Notable changes to Hive Axyl AI Toolkit. This project follows [Semantic Versioning](https://semver.org/), and public releases are tagged `vMAJOR.MINOR.PATCH`.
 
+## 2.2.0 : 2026-12-08
+
+### Added
+
+- Added support for the Hive Axyl JavaScript SDK.
+
+### Changed
+
+- Improved existing skill guidance for SDK integration and Console operations.
+
 ## 2.1.0 : 2026-10-12
 
 ### Changed

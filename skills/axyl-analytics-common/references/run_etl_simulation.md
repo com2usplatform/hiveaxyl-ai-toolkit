@@ -85,8 +85,8 @@ acknowledged the remaining contamination risk and explicitly approved.
 
 | Property | Generation Rule |
 |------|-----------|
-| `userId` | A test value built from the `user_` prefix and a unique UUID |
-| `deviceId` | A test value built from the `device_` prefix and the same UUID as userId |
+| `userId` | `user_` followed by a unique UUID as 32 lowercase hex digits without hyphens (`user_<32 hex>`); an actual send accepts only this form |
+| `deviceId` | `device_` followed by the same 32 hex digits as userId (`device_<same 32 hex>`) |
 | `identifierProvider` | Fixed to `hive` |
 | `appId` | The real AppID used in the call |
 | `eventTime` | The current RFC 3339 time, including the time zone |
@@ -112,7 +112,8 @@ automatically collected properties. The ingested data's `dataSource` is also the
   `user_id`/`device_id` into the new dry-run so the exclusion still applies.
 - Send error, or the session expired during the send: report the server response and do not retry automatically. Check with
   `query_adhoc` before any resend.
-- `row=null`: do not conclude that the send failed — recheck shortly afterwards with `query_adhoc` within the scope whose permissions are confirmed.
+- `row=null`: do not conclude that the send failed — recheck shortly afterwards with `query_adhoc` within the scope whose permissions are confirmed,
+  filtering by the dry-run's test `userId` (or `deviceId`) with `limit=100` so the sample is found even for a high-volume event.
 
 ## Recommended Chain
 

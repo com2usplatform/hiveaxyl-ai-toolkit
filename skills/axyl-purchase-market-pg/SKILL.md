@@ -202,8 +202,10 @@ PG uses `IPaymentsService` and a browser the app opens; there is no PG addon.
    ctx)` with `Os` = the build's `OrderRequestOs` member: `Windows`, `Macos`,
    `Android`, `Ios` or `Webgl`. Never send the default `Unspecified`, which the
    server does not accept; a platform without a member cannot offer PG.
-4. Open `PaymentsCreatePaymentUrlResult.Success.Data.PayUrl` in the app's browser
-   and keep an awaiting-payment state. Neither this nor the pre-purchase gives a
+4. Open `PaymentsCreatePaymentUrlResult.Success.Data.PayUrl` in the app's browser.
+   Retaining awaiting-payment information does not mean blocking new purchases.
+   Separately preserve recovery data for transactions with an order or receipt.
+   Neither this nor the pre-purchase gives a
    receipt or order ID. On WebGL, open the page inside the user's click and report
    a blocked popup; never alter the URL.
 5. On an explicit resume, `RestorePurchasesAsync(new PurchaseRestoreRequest {

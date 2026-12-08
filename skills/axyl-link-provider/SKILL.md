@@ -1,6 +1,6 @@
 ---
 name: axyl-link-provider
-description: "Links a provider account to the signed-in Hive Axyl player in Unity. Use for guest-to-provider linking, acquisition, ownership conflicts and post-link reconciliation while preserving the current account. Does not implement provider login or account merging."
+description: "Links a provider account, including a username and password, to the signed-in Hive Axyl player in Unity. Use for guest-to-provider linking, acquisition, ownership conflicts and post-link reconciliation while preserving the current account. Does not implement provider login or account merging."
 license: Apache-2.0
 metadata:
   author: Com2uS Platform Corporation
@@ -14,7 +14,8 @@ Adds a provider account to the signed-in player without changing the session. Th
 Installed SDK, SDK results and Login metadata sections below apply to every step.
 
 **Inputs:** a live session and the chosen route's configuration, or an
-already-acquired token and user ID with their `Provider` value.
+already-acquired token and user ID with their `Provider` value; for Username,
+the username and exact typed password.
 **App owns:** UI, storage, conflict choices and result types.
 
 ## Flow
@@ -33,26 +34,40 @@ already-acquired token and user ID with their `Provider` value.
    new ApiCallContext { Token = ct })`, coordinated so an account change cannot
    retarget it. Linking never calls `LoginProviderAsync`, exchanges an Axyl code or
    calls `SetSession`.
-5. On `AuthLinkProviderResult.Success`, require `Data.PlayerId` and
-   `Data.ProviderUserId` and check them against the intended player and credential.
+5. On `AuthLinkProviderResult.Success`, check `Data.PlayerId` against the originating
+   player and `Data.ProviderId` against the requested provider; require a nonempty
+   `Data.ProviderUserId`. For external providers, compare it with the acquired user
+   ID. For Username, retain it as the server-issued account identifier: never compare
+   it with the input username or leave a valid success pending because they differ.
    The first provider link invalidates that player's guest token: retire a saved
    guest credential only when its player ID matches, and keep other players'.
 
 | Route | `Provider` | Read |
 |---|---|---|
+| Username and password | `Username` | Username linking below |
 | Sign in with Apple | `SigninApple` | [Apple](references/apple.md) |
 | Google Credential Manager (Android) | `Google` | [Credential Manager](references/credential-manager.md) |
 | Google Play Games (Android) | `GooglePlayGames` | [Play Games](references/gpg.md) |
 | Native Steam ticket | `Steam` | [Steam](references/steam.md) |
 | Browser Google/X OAuth, Apple or Steam OpenID | `Google`, `X`, `SigninApple`, `Steam` | [WebAuth](references/webauth.md) |
 
-Each route stops at the token and user ID. Register its addon (for example
+External provider routes stop at the token and user ID. Register the addon (for example
 `.AddAppleSignIn()`) in the app's single `HiveBootstrap.Initialize` builder next to
 `AddAuth()`, never at link time. The addon namespaces are `Hive.Axyl.Auth.Addon.Apple`,
 `.CredentialManager`, `.GPG`, `.Steam` and `.WebAuth`; a missing port or
 configuration ends that route. Use the route's real `Provider`; never cast another
 enum or default an unknown provider to `X`. A native Steam ticket stays alive
 until the link settles, then its owner releases it.
+
+## Username linking
+
+Use `Provider.Username`, `ProviderUserId = username` and `ProviderToken` = lowercase
+hex SHA-256 of the exact UTF-8 password (no trim, case kept). Never send the raw
+password. Call `LinkProviderAsync` directly; do not log in or create a separate
+player first. The request takes the username, not a previous login's numeric ID.
+The response `ProviderUserId` is the server-issued account identifier (a string),
+also returned in login `ProviderList`; it is not the input username. Handle its
+refusals as listed under Username refusals.
 
 ## Conflicts
 
@@ -61,10 +76,20 @@ until the link settles, then its owner releases it.
 | `ProviderOwnedByOther` | Another player owns it: ask for the app's account choice; never switch or merge automatically |
 | `ProviderTypeAlreadyExists` | This player already has that provider type: do not overwrite or retry |
 | `ProviderAlreadyConnected` | This pair is already linked: reconcile instead of repeating the link |
-| Anything else | Keep its meaning, the session and recovery data; it is not an ownership conflict |
+| Any other result | Keep its meaning, the session and recovery data; never treat it as success |
 
-Username linking has its own SDK contract and no recipe here; never send a password
-as `ProviderToken`.
+## Username refusals
+
+These results refuse the Username input; they are not account conflicts. Nothing
+was linked and the session is unchanged. Tell the user what to change; never route
+them to the conflict handling, offer an account switch, show only a generic link
+failure or resend the same input automatically.
+
+| `AuthLinkProviderResult` | Tell the user |
+|---|---|
+| `UsernameAlreadyExists` | The username is taken: ask for a different username |
+| `UsernameVerifyFailed` | The username or password is incorrect |
+| `InvalidUsernameFormat`, `InvalidPasswordFormat` | The username or password format is invalid: ask for corrected input |
 
 ## Uncertain link
 
@@ -80,6 +105,9 @@ do not retry blindly.
   `ProviderUserId` in its `ProviderList`. Never reauthenticate or install a session
   automatically; if the app chooses to, use its login flow and account guards. A
   guest re-login may fail once the link has invalidated the guest token.
+- For Username, use the server-issued ID from the link response, not the username.
+  If that ID is unavailable after a lost response, keep the attempt unconfirmed;
+  a provider-type match alone cannot identify the requested username.
 - A different player, a match on provider type alone, a cached pre-link list or a
   cancelled wait confirms nothing and authorizes neither a retry nor a deletion.
   Report the gap when no confirmation is available.
@@ -90,7 +118,11 @@ do not retry blindly.
   aborts the link.
 - [ ] `LinkProviderAsync` receives the route's `Provider`, token and user ID; no
   login, code exchange or `SetSession` runs.
+- [ ] Username sends the username and password hash; success and confirmation use
+  the server-issued ID without comparing it to the input username.
 - [ ] The three conflicts stay distinct, with no automatic account switch.
+- [ ] A taken username asks for a different username and is reported neither as a
+  conflict nor as a generic failure; no Username refusal is resent automatically.
 - [ ] An uncertain result keeps the guest credential and is not reconciled from
   `GetProviderListAsync`; success retires only the matching player's guest credential.
 - [ ] Steam tickets are released only after the link settles, when that route is used.
